@@ -1,19 +1,27 @@
+import concurrent.futures
+import json
+import logging
 import os
 import re
-import time
-import json
 import shutil
-import logging
 import tempfile
 import threading
-import concurrent.futures
+import time
+from pathlib import Path
+
 import iso639
 import requests
 from flask import Flask, render_template
 from flask_socketio import SocketIO
-from bs4 import BeautifulSoup
-from thefuzz import fuzz
-from libgen_api import LibgenSearch
+
+try:
+    from .engine import Wanted
+    from .engine import download as engine_download
+    from .engine import find as engine_find
+except ImportError:
+    from engine import Wanted
+    from engine import download as engine_download
+    from engine import find as engine_find
 
 
 class DataHandler:
@@ -36,7 +44,6 @@ class DataHandler:
         self.libgen_futures = []
         self.libgen_status = "idle"
         self.libgen_stop_event = threading.Event()
-        self.libgen_thread_lock = threading.Lock()
 
         self.libgen_in_progress_flag = False
         self.index = 0
@@ -58,7 +65,6 @@ class DataHandler:
             "readarr_address": "http://192.168.1.2:8787",
             "readarr_api_key": "",
             "request_timeout": 120.0,
-            "libgen_address": "http://libgen.is",
             "thread_limit": 1,
             "sleep_interval": 0,
             "search_type": "fiction",
@@ -76,7 +82,6 @@ class DataHandler:
         # Load settings from environmental variables (which take precedence) over the configuration file.
         self.readarr_address = os.environ.get("readarr_address", "")
         self.readarr_api_key = os.environ.get("readarr_api_key", "")
-        self.libgen_address = os.environ.get("libgen_address", "")
         sync_schedule = os.environ.get("sync_schedule", "")
         self.sync_schedule = self.parse_sync_schedule(sync_schedule) if sync_schedule != "" else ""
         sleep_interval = os.environ.get("sleep_interval", "")
@@ -109,7 +114,7 @@ class DataHandler:
                 with open(self.settings_config_file, "r") as json_file:
                     ret = json.load(json_file)
                     for key in ret:
-                        if getattr(self, key) == "":
+                        if hasattr(self, key) and getattr(self, key) == "":
                             setattr(self, key, ret[key])
 
         except Exception as e:
@@ -135,7 +140,6 @@ class DataHandler:
                     {
                         "readarr_address": self.readarr_address,
                         "readarr_api_key": self.readarr_api_key,
-                        "libgen_address": self.libgen_address,
                         "sleep_interval": self.sleep_interval,
                         "sync_schedule": self.sync_schedule,
                         "minimum_match_ratio": self.minimum_match_ratio,
@@ -344,26 +348,29 @@ class DataHandler:
             socketio.emit("new_toast_msg", {"title": "End of Session", "message": f"Downloading {self.libgen_status.capitalize()}"})
 
     def find_link_and_download(self, req_item):
+        found = False
+        ret = "No Link Found"
         try:
             req_item["status"] = "Searching..."
             socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-            search_results = self._link_finder(req_item)
-            if self.libgen_stop_event.is_set():
-                return
-
-            if search_results:
-                req_item["status"] = "Link Found"
-                socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-                for link in search_results:
-                    ret = self.download_from_libgen(req_item, link)
-                    if ret == "Success":
-                        req_item["status"] = "Download Complete"
-                        break
-                    elif ret == "Already Exists":
-                        req_item["status"] = "File Already Exists"
-                        break
-                else:
-                    req_item["status"] = ret
+            for candidate in self._link_finder(req_item):
+                if self.libgen_stop_event.is_set():
+                    return
+                if not found:
+                    found = True
+                    req_item["status"] = "Link Found"
+                    socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
+                ret = self.download_from_source(req_item, candidate)
+                if ret == "Success":
+                    req_item["status"] = "Download Complete"
+                    break
+                elif ret == "Already Exists":
+                    req_item["status"] = "File Already Exists"
+                    break
+            else:
+                if self.libgen_stop_event.is_set():
+                    return
+                req_item["status"] = ret if found else "No Link Found"
 
         except Exception as e:
             self.general_logger.error(f"Error Downloading: {str(e)}")
@@ -375,291 +382,107 @@ class DataHandler:
             socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
 
     def _link_finder(self, req_item):
-        try:
-            self.general_logger.warning(f'Searching for Book: {req_item["author"]} - {req_item["book_name"]} - Allowed Languages: {",".join(req_item["allowed_languages"])}')
-            author = req_item["author"]
-            book_name = req_item["book_name"]
+        author = req_item["author"]
+        book_name = req_item["book_name"]
+        self.general_logger.warning(f'Searching for Book: {author} - {book_name} - Allowed Languages: {",".join(req_item["allowed_languages"])}')
 
-            author_search_text = f"{author.split(' ')[-1]}" if self.search_last_name_only else author
-            book_search_text = book_name.split(":")[0] if self.search_shortened_title else book_name
-            query_text = f"{author_search_text} - {book_search_text}"
+        non_fiction = self.search_type.lower() == "non-fiction"
+        wanted = Wanted(
+            title=book_name,
+            author=author,
+            languages=list(req_item["allowed_languages"]) if self.selected_language.lower() != "all" else ["all"],
+            extensions=self.preferred_extensions_non_fiction if non_fiction else self.preferred_extensions_fiction,
+            min_ratio=self.minimum_match_ratio,
+            average_mode=non_fiction,
+            query_title=book_name.split(":")[0] if self.search_shortened_title else book_name,
+            query_author=author.split(" ")[-1] if self.search_last_name_only else author,
+        )
+        yield from engine_find(wanted, self.libgen_stop_event)
 
-            found_links = []
-
-            if self.search_type.lower() == "non-fiction":
-                try:
-                    with self.libgen_thread_lock:
-                        s = LibgenSearch()
-                        results = s.search_title(book_search_text)
-                        self.general_logger.warning(f"Found {len(results)} potential matches")
-
-                except Exception as e:
-                    self.general_logger.error(f"Error with libgen_api search library: {str(e)}")
-                    results = None
-
-                for item in results:
-                    author_name_match_ratio = self.compare_author_names(item["Author"], author)
-                    book_name_match_ratio = fuzz.ratio(item["Title"], book_name)
-                    average_match_ratio = (author_name_match_ratio + book_name_match_ratio) / 2
-                    language_check = item["Language"].lower() in req_item["allowed_languages"] or self.selected_language.lower() == "all"
-                    if average_match_ratio > self.minimum_match_ratio and language_check:
-                        download_links = s.resolve_download_links(item)
-                        found_links = [value for value in download_links.values()]
-                        break
-                else:
-                    req_item["status"] = "No Link Found"
-
-            else:
-                search_item = query_text.replace(" ", "+")
-                url = f"{self.libgen_address}/fiction/?q={search_item}"
-                response = requests.get(url, timeout=self.request_timeout)
-                if response.status_code == 200:
-                    soup = BeautifulSoup(response.text, "html.parser")
-                    table = soup.find("tbody")
-                    if table:
-                        rows = table.find_all("tr")
-                    else:
-                        rows = []
-
-                    for row in rows:
-                        try:
-                            cells = row.find_all("td")
-                            try:
-                                author_string = cells[0].get_text().strip()
-                            except:
-                                author_string = ""
-                            try:
-                                raw_title = cells[2].get_text().strip()
-                                if "\nISBN" in raw_title:
-                                    title_string = raw_title.split("\nISBN")[0]
-                                elif "\nASIN" in raw_title:
-                                    title_string = raw_title.split("\nASIN")[0]
-                                else:
-                                    title_string = raw_title
-                            except:
-                                title_string = ""
-                            try:
-                                language = cells[3].get_text().strip()
-                            except:
-                                language = "english"
-                            try:
-                                file_type = cells[4].get_text().strip().lower()
-                            except:
-                                file_type = ".epub"
-                            file_type_check = any(ft.replace(".", "").lower() in file_type for ft in self.preferred_extensions_fiction)
-                            language_check = language.lower() in req_item["allowed_languages"] or self.selected_language.lower() == "all"
-
-                            if file_type_check and language_check:
-                                author_name_match_ratio = self.compare_author_names(author, author_string)
-                                book_name_match_ratio = fuzz.ratio(title_string, book_search_text)
-                                if author_name_match_ratio >= self.minimum_match_ratio and book_name_match_ratio >= self.minimum_match_ratio:
-                                    mirrors = row.find("ul", class_="record_mirrors_compact")
-                                    links = mirrors.find_all("a", href=True)
-                                    for link in links:
-                                        href = link["href"]
-                                        if href.startswith("http://") or href.startswith("https://"):
-                                            found_links.append(href)
-                        except:
-                            pass
-
-                    if not found_links:
-                        req_item["status"] = "No Link Found"
-                    socketio.emit("libgen_update", {"status": "Success", "data": self.libgen_items, "percent_completion": self.percent_completion})
-                else:
-                    socketio.emit("libgen_update", {"status": "Error", "data": self.libgen_items, "percent_completion": self.percent_completion})
-                    self.general_logger.error("Libgen Connection Error: " + str(response.status_code) + " Data: " + response.text)
-                    req_item["status"] = "Libgen Error"
-                    socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-
-        except Exception as e:
-            self.general_logger.error(f"Error Searching libgen: {str(e)}")
-            raise Exception(f"Error Searching libgen: {str(e)}")
-
-        finally:
-            return found_links
-
-    def compare_author_names(self, author, author_string):
-        try:
-            processed_author = self.preprocess(author)
-            processed_author_string = self.preprocess(author_string)
-            match_ratio = fuzz.ratio(processed_author, processed_author_string)
-
-        except Exception as e:
-            self.general_logger.error(f"Error Comparing Names: {str(e)}")
-            match_ratio = 0
-
-        finally:
-            return match_ratio
-
-    def preprocess(self, name):
-        name_string = name.replace(".", " ").replace(":", " ").replace(",", " ")
-        new_string = "".join(e for e in name_string if e.isalnum() or e.isspace()).lower()
-        words = new_string.split()
-        words.sort()
-        return " ".join(words)
-
-    def download_from_libgen(self, req_item, link):
-        if self.search_type.lower() == "non-fiction":
-            valid_book_extensions = self.preferred_extensions_non_fiction
-            link_url = link
-            try:
-                file_type = os.path.splitext(link_url)[1]
-            except:
-                file_type = None
-        else:
-            valid_book_extensions = self.preferred_extensions_fiction
-            response = requests.get(link, timeout=self.request_timeout)
-            if response.status_code == 200:
-                soup = BeautifulSoup(response.text, "html.parser")
-                download_div = soup.find("div", id="download")
-
-                if download_div:
-                    download_link = download_div.find("a")
-                    if download_link:
-                        link_url = download_link.get("href")
-                    else:
-                        return "Dead Link"
-                else:
-                    table = soup.find("table")
-                    if table:
-                        rows = table.find_all("tr")
-                        for row in rows:
-                            if "GET" in row.get_text():
-                                download_link = row.find("a")
-                                if download_link:
-                                    link_text = download_link.get("href")
-                                    if "http" not in link_text:
-                                        link_url = "https://libgen.li/" + link_text
-                                    else:
-                                        link_url = link_text
-                                    break
-                        else:
-                            return "Dead Link"
-                    else:
-                        return "No Link Available"
-
-            else:
-                return str(response.status_code) + " : " + response.text
-
-            req_item["status"] = "Checking Link"
-            socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-
-            try:
-                file_type = os.path.splitext(link_url)[1]
-
-            except:
-                file_type = None
-                self.general_logger.info("File extension not in url or invalid, checking link content...")
-
-        try:
-            download_response = requests.get(link_url, stream=True)
-
-        except Exception as e:
-            req_item["status"] = "Link Failed"
-            socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-            self.general_logger.error(f"Exception {str(e)} thrown by: {link_url}")
-            return "Link Failed"
-
-        if file_type == None or ".php" in file_type:
-            link_file_name_text = download_response.headers.get("content-disposition")
-            if not link_file_name_text:
-                return "Unknown File Type"
-
-            for ext in valid_book_extensions:
-                if ext in link_file_name_text.lower():
-                    file_type = ext
-                    break
-
-        if not file_type or file_type not in valid_book_extensions:
-            return "Wrong File Type"
-
+    def build_file_path(self, req_item, file_type):
         cleaned_author_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\*?:"<>|]', " - ", req_item["author"].replace("/", "+")))
         cleaned_book_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\*?:"<>|]', " - ", req_item["book_name"].replace("/", "+")))
 
         if self.selected_path_type == "file":
-            file_path = os.path.join(self.download_folder, f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+            return os.path.join(self.download_folder, f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
 
-        elif self.selected_path_type == "folder":
-            path_elements = [self.download_folder, req_item["author"]]
+        path_elements = [self.download_folder, req_item["author"]]
 
-            if req_item["series"]:
-                raw_series_string = req_item["series"].split(";")[0] if ";" in req_item["series"] else req_item["series"]
+        if req_item["series"]:
+            raw_series_string = req_item["series"].split(";")[0] if ";" in req_item["series"] else req_item["series"]
 
-                if " #" in raw_series_string:
-                    series_name, series_number = raw_series_string.split(" #", maxsplit=1)
-                    cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name.replace("/", "+")))
-                    path_elements.append(cleaned_series_name)
-                    path_elements.append(f"{series_number} - {cleaned_book_name} ({req_item['year']})")
-                    path_elements.append(f"{series_number} - {cleaned_series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
-
-                else:
-                    series_name = raw_series_string.replace("/", "+")
-                    cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name))
-                    path_elements.append(cleaned_series_name)
-                    path_elements.append(f"{cleaned_book_name} ({req_item['year']})")
-                    path_elements.append(f"{series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+            if " #" in raw_series_string:
+                series_name, series_number = raw_series_string.split(" #", maxsplit=1)
+                cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name.replace("/", "+")))
+                path_elements.append(cleaned_series_name)
+                path_elements.append(f"{series_number} - {cleaned_book_name} ({req_item['year']})")
+                path_elements.append(f"{series_number} - {cleaned_series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
 
             else:
+                series_name = raw_series_string.replace("/", "+")
+                cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name))
+                path_elements.append(cleaned_series_name)
                 path_elements.append(f"{cleaned_book_name} ({req_item['year']})")
-                path_elements.append(f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+                path_elements.append(f"{series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
 
-            file_path = os.path.join(*path_elements)
+        else:
+            path_elements.append(f"{cleaned_book_name} ({req_item['year']})")
+            path_elements.append(f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
 
+        return os.path.join(*path_elements)
+
+    def download_from_source(self, req_item, candidate):
+        non_fiction = self.search_type.lower() == "non-fiction"
+        valid_extensions = self.preferred_extensions_non_fiction if non_fiction else self.preferred_extensions_fiction
+        file_type = candidate.ext
+        if not file_type or file_type not in [("." + e.strip().lstrip(".")).lower() for e in valid_extensions]:
+            return "Wrong File Type"
+
+        file_path = self.build_file_path(req_item, file_type)
         if os.path.exists(file_path):
             self.general_logger.info("File already exists: " + file_path)
             req_item["status"] = "File Already Exists"
             return "Already Exists"
-        else:
-            if self.selected_path_type == "folder":
-                os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
 
         if self.libgen_stop_event.is_set():
             raise Exception("Cancelled")
 
-        if download_response.status_code == 200:
-            # Download file
-            req_item["status"] = "Downloading"
-            socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
+        req_item["status"] = "Checking Link"
+        socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
 
-            total_size = int(download_response.headers.get("content-length", 0))
-            downloaded_size = 0
-            chunk_counter = 0
+        progress_state = {"next": 0}
 
-            self.general_logger.info(f"Downloading: {os.path.basename(file_path)} - Size: {total_size/1048576:.2f} MB")
+        def on_progress(percent):
+            if percent >= progress_state["next"]:
+                self.general_logger.info(f"Downloading: {os.path.basename(file_path)} - Progress: {percent:.0f}%")
+                progress_state["next"] = (int(percent) // 10 + 1) * 10
 
-            try:
-                with tempfile.NamedTemporaryFile(delete=False) as f:
-                    for chunk in download_response.iter_content(chunk_size=1024):
-                        if self.libgen_stop_event.is_set():
-                            raise Exception("Cancelled")
-                        f.write(chunk)
-                        downloaded_size += len(chunk)
-                        chunk_counter += 1
-                        if chunk_counter % 100 == 0:
-                            percent_completion = (downloaded_size / total_size) * 100 if total_size > 0 else 0
-                            self.general_logger.info(f"Downloading: {os.path.basename(file_path)} - Progress: {percent_completion:.2f}%")
+        def on_status(state, message):
+            if message:
+                self.general_logger.info(f"{candidate.label}: {message}")
+            new_status = "Downloading" if state == "downloading" else "Checking Link" if state == "resolving" else None
+            if new_status and req_item["status"] != new_status:
+                req_item["status"] = new_status
+                socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
 
-                self.general_logger.info(f"Moving temp file: {f.name} to final location: {file_path}")
-                shutil.move(f.name, file_path)
+        staging_folder = tempfile.mkdtemp(prefix="bookbounty-")
+        staged_path = Path(staging_folder) / f"book{file_type}"
+        try:
+            downloaded = engine_download(candidate, staged_path, on_progress, self.libgen_stop_event, on_status)
+            if self.libgen_stop_event.is_set():
+                raise Exception("Cancelled")
+            if not downloaded:
+                return "Download Failed"
+            self.general_logger.info(f"Moving {staged_path} to final location: {file_path}")
+            shutil.move(str(staged_path), file_path)
+        finally:
+            shutil.rmtree(staging_folder, ignore_errors=True)
 
-            except Exception as e:
-                self.general_logger.error(f"Error downloading to temp file: {str(e)}")
-                if os.path.exists(f.name):
-                    os.remove(f.name)
-                    self.general_logger.info(f"Removed temp file: {f.name}")
-
-            if os.path.exists(file_path):
-                self.general_logger.info(f"Downloaded: {link_url} to {file_path}")
-                return "Success"
-            else:
-                self.general_logger.info("Downloaded file not found in Directory")
-                return "Failed"
-        else:
-            req_item["status"] = "Download Error"
-            socketio.emit("libgen_update", {"status": self.libgen_status, "data": self.libgen_items, "percent_completion": self.percent_completion})
-            error_string = f"{download_response.status_code} : {download_response.text}"
-            self.general_logger.error(f"Error downloading: {os.path.basename(file_path)} - {error_string}")
-            return error_string
+        if os.path.exists(file_path):
+            self.general_logger.info(f"Downloaded: {candidate.label} to {file_path}")
+            return "Success"
+        return "Failed"
 
     def reset_readarr(self):
         self.readarr_stop_event.set()
@@ -727,8 +550,7 @@ class DataHandler:
             self.general_logger.error(f"Time not in correct format: {str(e)}")
             self.general_logger.error(f"Schedule Set to {ret}")
 
-        finally:
-            return ret
+        return ret
 
     def load_settings(self):
         data = {

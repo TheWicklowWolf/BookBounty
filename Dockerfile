@@ -1,24 +1,31 @@
-FROM python:3.12-alpine
+FROM python:3.14-slim
 
-# Set build arguments
 ARG RELEASE_VERSION
-ENV RELEASE_VERSION=${RELEASE_VERSION}
+ENV RELEASE_VERSION=${RELEASE_VERSION} \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    DOCKERMODE=true \
+    CONFIG_DIR=/bookbounty/config \
+    LOG_ROOT=/bookbounty/config/log \
+    TMP_DIR=/tmp/bookbounty \
+    ENABLE_LOGGING=false \
+    PYTHONPATH=/bookbounty/src/engine
 
-# Install su-exec
-RUN apk update && apk add --no-cache su-exec
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gosu chromium xvfb libtk8.6 libtcl8.6 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-# Create directories and set permissions
-COPY . /bookbounty
 WORKDIR /bookbounty
 
-# Install requirements
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+    && (pip uninstall -y python3-xlib || true) \
+    && pip install --no-cache-dir --force-reinstall --no-deps python-xlib==0.33 \
+    && python -c "import Xlib.X; assert hasattr(Xlib.X, 'FamilyServerInterpreted')"
 
-# Make the script executable
+COPY . .
 RUN chmod +x thewicklowwolf-init.sh
 
-# Expose port
 EXPOSE 5000
 
-# Start the app
 ENTRYPOINT ["./thewicklowwolf-init.sh"]
