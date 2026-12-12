@@ -86,7 +86,7 @@ pytest
 
 * `sync_shelfmark.py` follows Shelfmark's imports from the entry points, copies the files it needs and reports what was added, changed or removed. It also lists upstream files that `src/engine/direct.py` mirrors by hand, so you know when to re-read them.
 * `check_engine.py` imports every vendored module, compares the shims with upstream and lists configuration keys the vendored code reads that the shim has no default for.
-* The **sync-shelfmark** workflow does this for you. Start it from the Actions tab (Run workflow, optionally with a Shelfmark branch, tag or commit); it also runs every Monday. It syncs, runs the checks and tests, and opens a pull request, as a draft when tests fail or hand-mirrored logic changed. It never merges. Enable Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.
+
 * Shims (BookBounty-owned, never overwritten): `core/config.py`, `config/settings.py`, `core/settings_registry.py`, `core/user_db.py`, `core/request_policy.py`, `release_sources/__init__.py`, `release_sources/direct_download/__init__.py`, `release_sources/libgen/__init__.py`.
 
 Tests run against fake Anna's Archive, LibGen and FlareSolverr servers built from Shelfmark's own fixtures.
