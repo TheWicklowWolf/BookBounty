@@ -1,0 +1,104 @@
+name: sync-shelfmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Shelfmark branch, tag or commit
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-shelfmark
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REF: ${{ inputs.ref || 'main' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Fetch Shelfmark
+        id: upstream
+        run: |
+          git clone --quiet https://github.com/calibrain/shelfmark.git "$RUNNER_TEMP/shelfmark"
+          git -C "$RUNNER_TEMP/shelfmark" checkout --quiet "$REF"
+          echo "sha=$(git -C "$RUNNER_TEMP/shelfmark" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Sync engine
+        id: sync
+        run: |
+          python scripts/sync_shelfmark.py "$RUNNER_TEMP/shelfmark" | tee "$RUNNER_TEMP/sync.txt"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.sync.outputs.changed == 'true'
+        run: pip install -r requirements-dev.txt
+
+      - name: Check and test
+        id: tests
+        if: steps.sync.outputs.changed == 'true'
+        continue-on-error: true
+        run: |
+          rc=0
+          python scripts/check_engine.py "$RUNNER_TEMP/shelfmark" > "$RUNNER_TEMP/tests.txt" 2>&1 || rc=1
+          python -m pytest >> "$RUNNER_TEMP/tests.txt" 2>&1 || rc=1
+          tail -n 60 "$RUNNER_TEMP/tests.txt"
+          exit $rc
+
+      - name: Open pull request
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          SHA: ${{ steps.upstream.outputs.sha }}
+          TESTS: ${{ steps.tests.outcome }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          short="${SHA:0:7}"
+          branch="shelfmark-sync/$short"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null 2>&1; then
+            echo "Branch $branch already exists, nothing to do"
+            exit 0
+          fi
+          echo "$SHA" > src/engine/UPSTREAM_COMMIT
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -A
+          git commit -m "Sync Shelfmark engine to $short"
+          git push origin "$branch"
+          {
+            echo "Syncs \`src/engine/shelfmark\` to [Shelfmark $short](https://github.com/calibrain/shelfmark/commit/$SHA)."
+            echo
+            echo "Checks and tests: **$TESTS**"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/sync.txt"
+            echo '```'
+            echo
+            echo '```'
+            tail -n 40 "$RUNNER_TEMP/tests.txt"
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          draft=""
+          [ "$TESTS" = "success" ] || draft="--draft"
+          if grep -Eq "review mirrored logic: [1-9]" "$RUNNER_TEMP/sync.txt"; then
+            draft="--draft"
+            printf '\nUpstream changed files that src/engine/direct.py mirrors by hand. Re-read the ones listed under "review mirrored logic" before merging.\n' >> "$RUNNER_TEMP/body.md"
+          fi
+          gh pr create --base "$BASE" --head "$branch" --title "Sync Shelfmark engine to $short" --body-file "$RUNNER_TEMP/body.md" $draft
