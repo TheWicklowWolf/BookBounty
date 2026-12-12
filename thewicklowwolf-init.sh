@@ -40,10 +40,22 @@ echo "-----------------"
 # Create the required directories with the correct permissions
 echo "Setting up directories.."
 export HOME=/tmp/bookbounty/home
-mkdir -p /bookbounty/downloads /bookbounty/config "${HOME}" "${TMP_DIR:-/tmp/bookbounty}"
-chown -R ${PUID}:${PGID} /bookbounty/downloads /bookbounty/config /tmp/bookbounty
+
+mkdir -p \
+    /bookbounty/downloads \
+    /bookbounty/config \
+    /bookbounty/downloaded_files \
+    "${HOME}" \
+    "${TMP_DIR:-/tmp/bookbounty}"
+
+chown -R ${PUID}:${PGID} \
+    /bookbounty/downloads \
+    /bookbounty/config \
+    /bookbounty/downloaded_files \
+    "${TMP_DIR:-/tmp/bookbounty}"
 
 SB_DRIVERS=$(python -c "import pathlib, seleniumbase; print(pathlib.Path(seleniumbase.__file__).resolve().parent / 'drivers')" 2>/dev/null)
+
 if [ -n "${SB_DRIVERS}" ] && [ -d "${SB_DRIVERS}" ]; then
     chown -R ${PUID}:${PGID} "${SB_DRIVERS}"
     [ -f "${SB_DRIVERS}/uc_driver" ] && chmod +x "${SB_DRIVERS}/uc_driver"
