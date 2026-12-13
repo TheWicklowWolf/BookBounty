@@ -194,6 +194,41 @@ class DataHandler:
             self.general_logger.error(f"Error in Scheduler: {str(e)}")
             self.general_logger.error(f"Scheduler Stopped")
 
+    @staticmethod
+    def language_name(value):
+        text = str(value).strip()
+        if not text or text.lower() in ("null", "unknown"):
+            return ""
+        for attempt in (text, text.title(), text.split("-")[0]):
+            try:
+                return iso639.Lang(attempt).name.lower()
+            except Exception:
+                continue
+        return ""
+
+    def fetch_profile_languages(self, profile_id):
+        endpoint = f"{self.readarr_address}/api/v1/metadataprofile/{profile_id}"
+        params = {"apikey": self.readarr_api_key}
+        response = requests.get(endpoint, params=params, timeout=self.request_timeout)
+        if response.status_code != 200:
+            self.general_logger.error(f"Readarr MetadataProfile API Error Code: {response.status_code} (profile {profile_id})")
+            return []
+        names = []
+        for value in str(response.json().get("allowedLanguages") or "").split(","):
+            name = self.language_name(value)
+            if name and name not in names:
+                names.append(name)
+        return names
+
+    def get_author_languages(self, author, cache):
+        author = author or {}
+        profile_id = next((author.get(key) for key in ("ebookMetadataProfileId", "metadataProfileId", "audiobookMetadataProfileId") if author.get(key)), None)
+        if profile_id is None:
+            return []
+        if profile_id not in cache:
+            cache[profile_id] = self.fetch_profile_languages(profile_id)
+        return cache[profile_id]
+
     def get_wanted_list_from_readarr(self):
         try:
             self.general_logger.warning(f"Accessing Readarr API")
@@ -201,11 +236,12 @@ class DataHandler:
             self.readarr_stop_event.clear()
             self.readarr_items = []
             page = 1
+            profile_languages = {}
             while True:
                 if self.readarr_stop_event.is_set():
                     return
                 endpoint = f"{self.readarr_address}/api/v1/wanted/missing"
-                params = {"apikey": self.readarr_api_key, "page": page, "includeAuthor": True}
+                params = {"apikey": self.readarr_api_key, "page": page, "includeAuthor": True, "mediaType": "ebook"}
                 response = requests.get(endpoint, params=params, timeout=self.request_timeout)
                 if response.status_code == 200:
                     wanted_missing_items = response.json()
@@ -223,19 +259,9 @@ class DataHandler:
                         author = "".join(reversed(author_with_sep)).title()
                         year = item["releaseDate"][:4]
 
-                        meta_profile_id = item["author"].get("metadataProfileId")
-                        endpoint = f"{self.readarr_address}/api/v1/metadataprofile/{meta_profile_id}"
-                        params = {"apikey": self.readarr_api_key}
-                        response = requests.get(endpoint, params=params, timeout=self.request_timeout)
-                        allowed_languages = []
-                        if response.status_code == 200:
-                            author_meta_profile = response.json()
-                            iso_langs = author_meta_profile.get("allowedLanguages", "")
-                            allowed_languages = [iso639.Lang(iso).name.lower() for iso in iso_langs.split(",") if iso639.is_language(iso)]
-
-                        if allowed_languages == []:
-                            self.general_logger.error(f"Readarr MetadataProfile API Error Code: {response.status_code}")
-                            self.general_logger.error(f"Unable to get language from metadata profile for author: {author}\nUsing default.")
+                        allowed_languages = self.get_author_languages(item.get("author"), profile_languages)
+                        if not allowed_languages:
+                            self.general_logger.warning(f"No language found in metadata profile for author: {author}. Using default.")
                             allowed_languages = [l.lower().strip() for l in self.selected_language.split(",")]
 
                         new_item = {"author": author, "book_name": title, "series": series, "checked": True, "status": "", "year": year, "allowed_languages": allowed_languages}
