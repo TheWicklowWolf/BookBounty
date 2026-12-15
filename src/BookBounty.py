@@ -425,37 +425,60 @@ class DataHandler:
         )
         yield from engine_find(wanted, self.libgen_stop_event)
 
+    @staticmethod
+    def clean_segment(value, fallback="Unknown"):
+        """Turn any value into ONE safe path segment: no separators, control characters or dot-only names ('.', '..')."""
+        text = re.sub(r"[\x00-\x1f]", "", str(value if value is not None else ""))
+        text = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", text.replace("/", "+"))).strip()
+        if not text.strip("."):
+            return fallback
+        return text
+
+    def ensure_within_download_folder(self, file_path):
+        """Raise if file_path resolves to anywhere outside the download folder."""
+        base = os.path.abspath(self.download_folder)
+        target = os.path.abspath(file_path)
+        try:
+            inside = os.path.commonpath([base, target]) == base and target != base
+        except ValueError:  # e.g. different drives on Windows
+            inside = False
+        if not inside:
+            raise ValueError(f"Refusing to write outside the download folder: {file_path}")
+        return file_path
+
     def build_file_path(self, req_item, file_type):
-        cleaned_author_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\*?:"<>|]', " - ", req_item["author"].replace("/", "+")))
-        cleaned_book_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\*?:"<>|]', " - ", req_item["book_name"].replace("/", "+")))
+        cleaned_author_name = self.clean_segment(req_item["author"], "Unknown")
+        cleaned_book_name = self.clean_segment(req_item["book_name"], "Unknown")
+        cleaned_year = self.clean_segment(req_item["year"], "")
 
         if self.selected_path_type == "file":
-            return os.path.join(self.download_folder, f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+            file_path = os.path.join(self.download_folder, f"{cleaned_author_name} - {cleaned_book_name} ({cleaned_year}){file_type}")
+            return self.ensure_within_download_folder(file_path)
 
-        path_elements = [self.download_folder, req_item["author"]]
+        path_elements = [self.download_folder, cleaned_author_name]
 
         if req_item["series"]:
             raw_series_string = req_item["series"].split(";")[0] if ";" in req_item["series"] else req_item["series"]
 
             if " #" in raw_series_string:
                 series_name, series_number = raw_series_string.split(" #", maxsplit=1)
-                cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name.replace("/", "+")))
+                cleaned_series_name = self.clean_segment(series_name, "Unknown Series")
+                cleaned_series_number = self.clean_segment(series_number, "")
                 path_elements.append(cleaned_series_name)
-                path_elements.append(f"{series_number} - {cleaned_book_name} ({req_item['year']})")
-                path_elements.append(f"{series_number} - {cleaned_series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+                path_elements.append(f"{cleaned_series_number} - {cleaned_book_name} ({cleaned_year})")
+                path_elements.append(f"{cleaned_series_number} - {cleaned_series_name} - {cleaned_author_name} - {cleaned_book_name} ({cleaned_year}){file_type}")
 
             else:
-                series_name = raw_series_string.replace("/", "+")
-                cleaned_series_name = re.sub(r"\s{2,}", " ", re.sub(r'[\\/*?:"<>|]', " - ", series_name))
+                cleaned_series_name = self.clean_segment(raw_series_string, "Unknown Series")
                 path_elements.append(cleaned_series_name)
-                path_elements.append(f"{cleaned_book_name} ({req_item['year']})")
-                path_elements.append(f"{series_name} - {cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+                path_elements.append(f"{cleaned_book_name} ({cleaned_year})")
+                path_elements.append(f"{cleaned_series_name} - {cleaned_author_name} - {cleaned_book_name} ({cleaned_year}){file_type}")
 
         else:
-            path_elements.append(f"{cleaned_book_name} ({req_item['year']})")
-            path_elements.append(f"{cleaned_author_name} - {cleaned_book_name} ({req_item['year']}){file_type}")
+            path_elements.append(f"{cleaned_book_name} ({cleaned_year})")
+            path_elements.append(f"{cleaned_author_name} - {cleaned_book_name} ({cleaned_year}){file_type}")
 
-        return os.path.join(*path_elements)
+        return self.ensure_within_download_folder(os.path.join(*path_elements))
 
     def download_from_source(self, req_item, candidate):
         non_fiction = self.search_type.lower() == "non-fiction"
