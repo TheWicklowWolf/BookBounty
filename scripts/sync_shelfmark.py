@@ -17,6 +17,7 @@ MANIFEST = ENGINE / "VENDORED.json"
 ENTRYPOINTS = [
     "shelfmark/release_sources/direct_download/annas_archive.py",
     "shelfmark/release_sources/libgen/scraper.py",
+    "shelfmark/release_sources/direct_download/oceanofpdf.py
     "shelfmark/bypass/internal_bypasser.py",
     "shelfmark/bypass/external_bypasser.py",
     "shelfmark/core/mirrors.py",
