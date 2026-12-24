@@ -9,7 +9,7 @@ BookBounty is a tool for finding missing Readarr books.
 
 **Chaptarr Compatibility:** BookBounty works with both Readarr and Chaptarr. Throughout this documentation, references to `Readarr` or `readarr` are retained for compatibility with the existing code and configuration. Wherever Readarr is mentioned, Chaptarr can be used as an alternative. No changes to existing environment variable names, configuration keys or code references are required.
 
-Search and download are powered by [Shelfmark](https://github.com/calibrain/shelfmark) by CaliBrain (MIT licensed, copy in `src/engine/LICENSE.shelfmark`), vendored under `src/engine`. Thank you to CaliBrain and the Shelfmark contributors for the engine: direct downloads from Anna's Archive and LibGen, mirror failover and Cloudflare / DDoS-Guard bypass.
+Search and download are powered by [Shelfmark](https://github.com/calibrain/shelfmark) by CaliBrain (MIT licensed, copy in `src/engine/LICENSE.shelfmark`), vendored under `src/engine`. Thank you to CaliBrain and the Shelfmark contributors for the engine: direct downloads from Anna's Archive, LibGen and OceanofPDF, mirror failover and Cloudflare / DDoS-Guard bypass.
 
 ## Run using docker-compose
 
@@ -56,13 +56,14 @@ Certain values can be set via environment variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DOWNLOAD_SOURCES` | `annas_archive,libgen` | Sources to search, in order. Later sources are only queried when earlier ones have no usable result. |
+| `DOWNLOAD_SOURCES` | `annas_archive,libgen,oceanofpdf` | Sources to search, in order. Later sources are only queried when earlier ones have no usable result. To turn OceanofPDF off, set this to `annas_archive,libgen`. |
 | `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd,https://annas-archive.is` | Anna's Archive mirrors (comma separated), tried in order until one works. |
 | `LIBGEN_MIRROR_URLS` | `https://libgen.bz,https://libgen.la,https://libgen.gl,https://libgen.vg` | LibGen mirrors (comma separated), tried in order until one works. |
+| `OCEANOFPDF_MIRROR_URLS` | `https://oceanofpdf.com` | OceanofPDF address. Only the first one is used. Needs `USE_CF_BYPASS=true`. Its results carry no language, so the language filter cannot apply to them. |
 | `AA_BASE_URL` | `auto` | Pin one Anna's Archive URL instead of automatic mirror selection. |
 | `AA_DONATOR_KEY` | empty | Enables Anna's Archive fast partner downloads. |
 | `FAST_SOURCES_DISPLAY` | `aa-fast,libgen` | Fast download sources, in order. |
-| `SOURCE_PRIORITY` | `aa-slow-nowait,aa-slow-wait` | Slow download sources, in order. |
+| `SOURCE_PRIORITY` | `aa-slow-nowait,aa-slow-wait,oceanofpdf` | Slow download sources, in order. If you set this yourself, keep `oceanofpdf` in it or OceanofPDF stays off. |
 | `USE_CF_BYPASS` | `true` | Solve Cloudflare / DDoS-Guard challenges. Required for the slow download sources. |
 | `USING_EXTERNAL_BYPASSER` | `false` | Use a FlareSolverr compatible service instead of the built-in Chromium bypasser. |
 | `EXT_BYPASSER_URL` | `http://flaresolverr:8191` | External bypasser address. |
