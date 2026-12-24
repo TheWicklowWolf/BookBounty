@@ -1,12 +1,13 @@
 {
   "files": {
     "data/book-languages.json": "e13b028291504c5775764ba658f38056f48f0c75514a68cbd517f5dde443afe6",
-    "shelfmark/bypass/__init__.py": "f78a8c116ca7e5724cf482e5f62a3d703e16d44064fce77d567c2734582e977c",
+    "shelfmark/bypass/__init__.py": "cab242e31f17379e06726693a5e16211eab2276e3d6ca8abaf26ee63745a5788",
+    "shelfmark/bypass/browser_relay.py": "dbe86c1c836568a384ada8b260ffe728831c368e8783950f998bd5c236ad655c",
     "shelfmark/bypass/challenge.py": "ddc1cc3428909dd51e39f2626c387fa4670489e348c91bea167ba5b442989838",
     "shelfmark/bypass/cookie_store.py": "d4707ecb073bbc3cf22377ff727d7494954b1fde4916be0b71f6394dd1b047e7",
     "shelfmark/bypass/external_bypasser.py": "f17f648d971e23bd8d755a927b4cd253d02954a21b6d4f7f389bce5477d101dc",
     "shelfmark/bypass/fingerprint.py": "d33da868281011fc7a3720a203f68dad6843932ff87e9e49d2c675940d3ee75b",
-    "shelfmark/bypass/internal_bypasser.py": "f0ad7b0214dc0a4340f8665289a8a5c12db35f25de7b73587d3eed472e66fa66",
+    "shelfmark/bypass/internal_bypasser.py": "8a6d068dc30541332f8d6c9c1f7d5533389815940da1986be3de054f6ae6c394",
     "shelfmark/bypass/waiting_room.py": "4518e0c98b6587a13bcd1d59af8cd0cb02b42caa333dd9ff388d0c34ecfb7f98",
     "shelfmark/config/__init__.py": "7a0df0771cbb053c9806081a1ba822f92adda6f1e6074b04b95bcd9ff04b44ba",
     "shelfmark/config/env.py": "28755da21376cb340d2c9ccab827a1f196994006d009893da8ed9305168c3d51",
@@ -26,15 +27,16 @@
     "shelfmark/download/__init__.py": "aeb46008c05922f90eb38382e4d36b134f84ce5ceb9eab8ce5f6efcdcf5f0a2a",
     "shelfmark/download/activity.py": "f76716bf15b1ad695138ca9794b3e8c6fc33fe81691d6e8960466ed50826b640",
     "shelfmark/download/doh_wireformat.py": "7b468868df27b30ea8ada26db1527a661eb22c3b16a4bef0f9a98bb85010d72e",
-    "shelfmark/download/http.py": "88d4112d612c1a933bd80c8146a3f594415e084e6854e891b944c05c40440862",
-    "shelfmark/download/network.py": "52711d0b7ad9f6fe42a5730a4979e406095e8fc01ce3139384ebeb9642ef8422",
+    "shelfmark/download/http.py": "0802dbad715cef68547afaa74354909ad6e0145238e81a668c1f0cce476f4c75",
+    "shelfmark/download/network.py": "434c9d84a5811ea3760d38c4d42bb3da2bdf10ed01cb35ca4c12f928b6c91b4b",
     "shelfmark/download/socks_timeout.py": "db61fe2a17d351bbd2a9785fe6bee8918b0c58fbd18c0c3c0894e2d846bc18e2",
-    "shelfmark/release_sources/direct_download/annas_archive.py": "3ff5dfcc565ea0b7b75bcd63a7482564a051dd39cddf3c385fd7e699c9019996",
+    "shelfmark/release_sources/direct_download/annas_archive.py": "90b4e2e06ae875faa68f4a478ea45219c431e6813ad72dd3af4619997fd9b95b",
     "shelfmark/release_sources/direct_download/common.py": "22f9036077018f8260638d94048d7a3b9435b93835f2346116a94f69d56fa9e9",
-    "shelfmark/release_sources/libgen/scraper.py": "7afb0746e3c932368796d2115655452d3d25c7e896704e85dfd41d8c57901936"
+    "shelfmark/release_sources/direct_download/oceanofpdf.py": "2904d34c518e1365e8261bc05151a5bd090f9dc5f34e77a22185b918f87e7ccf",
+    "shelfmark/release_sources/libgen/scraper.py": "1c28111cf621f5d481263aa7d19827e7e9ca37442287275f299eaff9529f684d"
   },
   "watched": {
-    "shelfmark/core/search_plan.py": "5be8e8cb9adf5ee69bb57bacb0b57d24a9fe94e543a125c4f111bc1c4e6ac8a3",
+    "shelfmark/core/search_plan.py": "7556cca5e8e6ea71c8f24c09184a233956b757b45c8c970e0adcecda15b7107e",
     "shelfmark/release_sources/direct_download/source.py": "e934ce2c7637496b05d492561d4630aa42b719605d536d1da05ec868aa0e800d",
     "shelfmark/release_sources/libgen/handler.py": "e28d42f1c73bd0779ea1d0652ab06845341eec001b9bf7056ff03fd8ea78caed",
     "shelfmark/release_sources/libgen/source.py": "04f887278732c1715ba4d9fdbeecc97bdc3eae844b9d683f392a07e137c79136"
