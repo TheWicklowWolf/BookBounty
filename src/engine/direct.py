@@ -13,7 +13,7 @@ from shelfmark.download import http as downloader
 from shelfmark.release_sources import BrowseRecord
 from shelfmark.release_sources.direct_download import annas_archive
 from shelfmark.release_sources.direct_download.common import MIN_VALID_FILE_SIZE
-from shelfmark.release_sources.direct_download.oceanofpdf
+from shelfmark.release_sources.direct_download.oceanofpdf import OceanofPDFProvider
 from shelfmark.release_sources.libgen import scraper
 
 from .matching import Wanted, language_code, normalize_exts, rank
