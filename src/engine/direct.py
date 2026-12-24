@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 from shelfmark.core import mirrors
 from shelfmark.core.models import SearchFilters
@@ -12,13 +13,14 @@ from shelfmark.download import http as downloader
 from shelfmark.release_sources import BrowseRecord
 from shelfmark.release_sources.direct_download import annas_archive
 from shelfmark.release_sources.direct_download.common import MIN_VALID_FILE_SIZE
+from shelfmark.release_sources.direct_download.oceanofpdf
 from shelfmark.release_sources.libgen import scraper
 
 from .matching import Wanted, language_code, normalize_exts, rank
 
 log = logging.getLogger("bookbounty.engine")
 
-SOURCES = ("annas_archive", "libgen")
+SOURCES = ("annas_archive", "libgen", "oceanofpdf")
 LIBGEN_MAX_RESULTS = 50
 
 Progress = Callable[[float], None]
@@ -68,7 +70,19 @@ def _search_libgen(query: str, wanted: Wanted) -> list[BrowseRecord]:
     )
 
 
-_SEARCHERS = {"annas_archive": _search_annas_archive, "libgen": _search_libgen}
+def _search_oceanofpdf(query: str, wanted: Wanted) -> list[BrowseRecord]:
+    provider = OceanofPDFProvider()
+    if not provider.is_enabled():
+        return []
+    plan = SimpleNamespace(manual_query=query, source_filters=None, languages=None)
+    return provider.search(None, plan)
+
+
+_SEARCHERS = {
+    "annas_archive": _search_annas_archive,
+    "libgen": _search_libgen,
+    "oceanofpdf": _search_oceanofpdf,
+}
 
 
 def search_source(source: str, wanted: Wanted, cancel: Event | None = None) -> list[Candidate]:
@@ -142,5 +156,8 @@ def download(
     dest.parent.mkdir(parents=True, exist_ok=True)
     if candidate.source == "annas_archive":
         result = annas_archive.download_book(candidate.record, dest, progress, cancel, status)
+        return bool(result) and dest.exists()
+    if candidate.source == "oceanofpdf":
+        result = OceanofPDFProvider().download(candidate.record, dest, progress, cancel, status)
         return bool(result) and dest.exists()
     return _download_libgen(candidate.record, dest, progress, cancel, status)
