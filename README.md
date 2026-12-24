@@ -60,6 +60,8 @@ Certain values can be set via environment variables:
 | `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd,https://annas-archive.is` | Anna's Archive mirrors (comma separated), tried in order until one works. |
 | `LIBGEN_MIRROR_URLS` | `https://libgen.bz,https://libgen.la,https://libgen.gl,https://libgen.vg` | LibGen mirrors (comma separated), tried in order until one works. |
 | `OCEANOFPDF_MIRROR_URLS` | `https://oceanofpdf.com` | OceanofPDF address. Only the first one is used. Needs `USE_CF_BYPASS=true`. Its results carry no language, so the language filter cannot apply to them. |
+| `ZLIB_MIRROR_URLS` | empty | Z-Library mirrors (comma separated). Extra download option for books found on Anna's Archive. Also add `zlib` to `SOURCE_PRIORITY`. Needs `USE_CF_BYPASS=true`. |
+| `WELIB_MIRROR_URLS` | empty | Welib mirrors (comma separated). Extra download option for books found on Anna's Archive. Also add `welib` to `SOURCE_PRIORITY`. Needs `USE_CF_BYPASS=true`. |
 | `AA_BASE_URL` | `auto` | Pin one Anna's Archive URL instead of automatic mirror selection. |
 | `AA_DONATOR_KEY` | empty | Enables Anna's Archive fast partner downloads. |
 | `FAST_SOURCES_DISPLAY` | `aa-fast,libgen` | Fast download sources, in order. |
@@ -73,6 +75,15 @@ Certain values can be set via environment variables:
 | `CUSTOM_DNS`, `USE_DOH`, `PROXY_MODE`, `HTTP_PROXY`, `HTTPS_PROXY`, `SOCKS5_PROXY` | see Shelfmark | Network settings, read by the vendored Shelfmark code under the same names. |
 
 The container needs `shm_size: 1gb` or more when the built-in bypasser is used.
+
+To enable Z-Library and Welib:
+
+```yaml
+environment:
+  ZLIB_MIRROR_URLS: "https://your-zlib-mirror"
+  WELIB_MIRROR_URLS: "https://your-welib-mirror"
+  SOURCE_PRIORITY: "aa-slow-nowait,aa-slow-wait,welib,zlib,oceanofpdf"
+```
 
 ## Updating the engine from Shelfmark
 
@@ -127,4 +138,3 @@ For both methods, setting `library_scan_on_completion=True` automates the import
 ---
 
 https://hub.docker.com/r/thewicklowwolf/bookbounty
-
