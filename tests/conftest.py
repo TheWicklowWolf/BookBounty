@@ -23,6 +23,7 @@ from fake_mirrors import FakeWorld  # noqa: E402
 @pytest.fixture()
 def world(monkeypatch):
     with FakeWorld() as fake:
+        monkeypatch.setenv("AA_ENABLED", "true")
         monkeypatch.setenv("AA_MIRROR_URLS", f"{fake.dead_url},{fake.aa_url}")
         monkeypatch.setenv("LIBGEN_MIRROR_URLS", f"{fake.dead_url},{fake.libgen_url}")
         monkeypatch.setenv("AA_BASE_URL", "auto")

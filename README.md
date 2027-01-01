@@ -9,7 +9,7 @@ BookBounty is a tool for finding missing Readarr books.
 
 **Chaptarr Compatibility:** BookBounty works with both Readarr and Chaptarr. Throughout this documentation, references to `Readarr` or `readarr` are retained for compatibility with the existing code and configuration. Wherever Readarr is mentioned, Chaptarr can be used as an alternative. No changes to existing environment variable names, configuration keys or code references are required.
 
-Search and download are powered by [Shelfmark](https://github.com/calibrain/shelfmark) by CaliBrain (MIT licensed, copy in `src/engine/LICENSE.shelfmark`), vendored under `src/engine`. Thank you to CaliBrain and the Shelfmark contributors for the engine: direct downloads from Anna's Archive, LibGen and OceanofPDF, mirror failover and Cloudflare / DDoS-Guard bypass.
+Search and download are powered by [Shelfmark](https://github.com/calibrain/shelfmark) by CaliBrain (MIT licensed, copy in `src/engine/LICENSE.shelfmark`), vendored under `src/engine`. Thank you to CaliBrain and the Shelfmark contributors for the engine: direct downloads from LibGen and OceanofPDF (Anna's Archive is off by default), mirror failover and Cloudflare / DDoS-Guard bypass.
 
 ## Run using docker-compose
 
@@ -57,7 +57,8 @@ Certain values can be set via environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DOWNLOAD_SOURCES` | `annas_archive,libgen,oceanofpdf` | Sources to search, in order. Later sources are only queried when earlier ones have no usable result. To turn OceanofPDF off, set this to `annas_archive,libgen`. |
-| `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd,https://annas-archive.is` | Anna's Archive mirrors (comma separated), tried in order until one works. |
+| `AA_ENABLED` | `false` | Anna's Archive shut down in December 2026, so it is not searched or contacted unless you set this to `true` and give `AA_MIRROR_URLS`. Beware of copycat sites. |
+| `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd` | Anna's Archive mirrors (comma separated), tried in order until one works. |
 | `LIBGEN_MIRROR_URLS` | `https://libgen.bz,https://libgen.la,https://libgen.gl,https://libgen.vg` | LibGen mirrors (comma separated), tried in order until one works. |
 | `OCEANOFPDF_MIRROR_URLS` | `https://oceanofpdf.com` | OceanofPDF address. Only the first one is used. Needs `USE_CF_BYPASS=true`. Its results carry no language, so the language filter cannot apply to them. |
 | `ZLIB_MIRROR_URLS` | empty | Z-Library mirrors (comma separated). Extra download option for books found on Anna's Archive. Also add `zlib` to `SOURCE_PRIORITY`. Needs `USE_CF_BYPASS=true`. |
@@ -82,7 +83,7 @@ To enable Z-Library and Welib:
 environment:
   ZLIB_MIRROR_URLS: "https://your-zlib-mirror"
   WELIB_MIRROR_URLS: "https://your-welib-mirror"
-  SOURCE_PRIORITY: "aa-slow-nowait,aa-slow-wait,welib,zlib,oceanofpdf"
+  SOURCE_PRIORITY: "welib,zlib,oceanofpdf"
 ```
 
 ## Updating the engine from Shelfmark
