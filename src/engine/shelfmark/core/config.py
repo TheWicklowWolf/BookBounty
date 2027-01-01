@@ -16,6 +16,7 @@ def _entries(ids: list[str]) -> list[dict[str, Any]]:
 
 
 _DEFAULTS: dict[str, Any] = {
+    "AA_ENABLED": False,
     "AA_MIRROR_URLS": AA_MIRRORS,
     "LIBGEN_MIRROR_URLS": LIBGEN_MIRRORS,
     "OCEANOFPDF_MIRROR_URLS": "https://oceanofpdf.com/",
