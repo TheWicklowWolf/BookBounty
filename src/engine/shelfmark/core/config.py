@@ -4,7 +4,7 @@ from typing import Any
 
 AA_MIRRORS = (
     "https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,"
-    "https://annas-archive.gd,https://annas-archive.is"
+    "https://annas-archive.gd"
 )
 LIBGEN_MIRRORS = "https://libgen.bz,https://libgen.la,https://libgen.gl,https://libgen.vg"
 
