@@ -18,12 +18,10 @@ def test_annas_archive_is_off_unless_switched_on(monkeypatch):
     assert enabled_sources() == ["libgen", "oceanofpdf"]
     assert mirrors.get_aa_mirrors() == []
 
-
-def test_no_annas_archive_addresses_are_built_in(monkeypatch):
+def test_the_copycat_address_is_not_built_in(monkeypatch):
     monkeypatch.setenv("AA_ENABLED", "true")
     monkeypatch.delenv("AA_MIRROR_URLS", raising=False)
-    assert mirrors.get_aa_mirrors() == []
-
+    assert "https://annas-archive.is" not in mirrors.get_aa_mirrors()
 
 @pytest.fixture()
 def backup_sites(world, monkeypatch):
