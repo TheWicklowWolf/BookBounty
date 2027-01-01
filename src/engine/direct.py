@@ -45,7 +45,10 @@ class Candidate:
 def enabled_sources() -> list[str]:
     raw = os.environ.get("DOWNLOAD_SOURCES", "")
     chosen = [s.strip() for s in raw.split(",") if s.strip() in SOURCES]
-    return list(dict.fromkeys(chosen)) or list(SOURCES)
+    sources = list(dict.fromkeys(chosen)) or list(SOURCES)
+    if not mirrors.is_aa_enabled():
+        sources = [s for s in sources if s != "annas_archive"]
+    return sources
 
 
 def query_variants(title: str, author: str) -> list[str]:
@@ -144,7 +147,22 @@ def _download_libgen(
             handle.write(data.getbuffer())
         return True
     return False
-
+    
+def _download_backup(
+    record: BrowseRecord,
+    dest: Path,
+    progress: Progress | None,
+    cancel: Event | None,
+    status: Status | None,
+) -> bool:
+    """Try the same file (by MD5) on Welib and Z-Library, in SOURCE_PRIORITY order."""
+    if cancel is not None and cancel.is_set():
+        return False
+    if not (mirrors.get_welib_url_template() or mirrors.get_zlib_url_template()):
+        return False
+    md5 = re.sub(r"^libgen:", "", str(record.id)).lower()
+    result = annas_archive.download_book(replace(record, id=md5), dest, progress, cancel, status)
+    return bool(result) and dest.exists()
 
 def download(
     candidate: Candidate,
@@ -160,4 +178,5 @@ def download(
     if candidate.source == "oceanofpdf":
         result = OceanofPDFProvider().download(candidate.record, dest, progress, cancel, status)
         return bool(result) and dest.exists()
-    return _download_libgen(candidate.record, dest, progress, cancel, status)
+    return _download_libgen(candidate.record, dest, progress, cancel, status) or _download_backup(
+        candidate.record, dest, progress, cancel, status)
