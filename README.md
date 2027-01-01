@@ -58,7 +58,7 @@ Certain values can be set via environment variables:
 | --- | --- | --- |
 | `DOWNLOAD_SOURCES` | `annas_archive,libgen,oceanofpdf` | Sources to search, in order. Later sources are only queried when earlier ones have no usable result. To turn OceanofPDF off, set this to `annas_archive,libgen`. |
 | `AA_ENABLED` | `false` | Anna's Archive shut down in December 2026, so it is not searched or contacted unless you set this to `true` and give `AA_MIRROR_URLS`. Beware of copycat sites. |
-| `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd,https://annas-archive.is` | Anna's Archive mirrors (comma separated), tried in order until one works. |
+| `AA_MIRROR_URLS` | `https://annas-archive.gl,https://annas-archive.pk,https://annas-archive.vg,https://annas-archive.gd` | Anna's Archive mirrors (comma separated), tried in order until one works. |
 | `LIBGEN_MIRROR_URLS` | `https://libgen.bz,https://libgen.la,https://libgen.gl,https://libgen.vg` | LibGen mirrors (comma separated), tried in order until one works. |
 | `OCEANOFPDF_MIRROR_URLS` | `https://oceanofpdf.com` | OceanofPDF address. Only the first one is used. Needs `USE_CF_BYPASS=true`. Its results carry no language, so the language filter cannot apply to them. |
 | `ZLIB_MIRROR_URLS` | empty | Z-Library mirrors (comma separated). Extra download option for books found on Anna's Archive. Also add `zlib` to `SOURCE_PRIORITY`. Needs `USE_CF_BYPASS=true`. |
